@@ -1,5 +1,7 @@
 const crypto = require("crypto");
 
+const IGNORED_SENDERS = new Set(["16315551181"]);
+
 function cleanUrl(url) {
   return (url || "").replace(/\/+$/, "");
 }
@@ -26,7 +28,7 @@ async function graphRequest(path, accessToken, options = {}) {
       ...(options.headers || {}),
     },
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     console.log("Graph error:", res.status, JSON.stringify(data));
   }
@@ -47,6 +49,7 @@ async function sendText(to, body, cfg) {
 }
 
 async function uploadPdf(base64Pdf, filename, cfg) {
+  if (!base64Pdf) return null;
   const bytes = Buffer.from(base64Pdf, "base64");
   const form = new FormData();
   form.append("messaging_product", "whatsapp");
@@ -56,7 +59,7 @@ async function uploadPdf(base64Pdf, filename, cfg) {
     method: "POST",
     body: form,
   });
-  return data.id;
+  return data.id || null;
 }
 
 async function sendPdf(to, mediaId, filename, caption, cfg) {
@@ -88,6 +91,11 @@ async function handleMessage(msg, cfg) {
 
   console.log("Incoming msg type:", msg.type, "from:", from);
 
+  if (IGNORED_SENDERS.has(from)) {
+    console.log("Ignoring sample sender:", from);
+    return;
+  }
+
   let text = "";
   let title = "WhatsApp Message";
 
@@ -114,14 +122,21 @@ async function handleMessage(msg, cfg) {
 
   await sendText(from, "Analyzing text and generating your PDF report...", cfg);
 
-  const workerRes = await fetch(`${cfg.workerUrl}/analyze`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": cfg.mlApiKey || "",
-    },
-    body: JSON.stringify({ text, title }),
-  });
+  let workerRes;
+  try {
+    workerRes = await fetch(`${cfg.workerUrl}/analyze`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": cfg.mlApiKey || "",
+      },
+      body: JSON.stringify({ text, title }),
+    });
+  } catch (err) {
+    console.log("Worker request failed:", err.message);
+    await sendText(from, "Analysis service is temporarily unreachable. Please try again.", cfg);
+    return;
+  }
 
   console.log("Worker status:", workerRes.status);
 
@@ -131,16 +146,15 @@ async function handleMessage(msg, cfg) {
   }
 
   const result = await workerRes.json();
-  const mediaId = await uploadPdf(result.pdf_base64, "TurboAI-Report.pdf", cfg);
   const pct = ((result.avg_ai_score || 0) * 100).toFixed(1);
+  const summary = `Avg AI probability: ${pct}% (${result.chunks || 0} chunks)`;
 
-  await sendPdf(
-    from,
-    mediaId,
-    "TurboAI-Report.pdf",
-    `Avg AI probability: ${pct}% (${result.chunks || 0} chunks)`,
-    cfg
-  );
+  const mediaId = await uploadPdf(result.pdf_base64, "TurboAI-Report.pdf", cfg);
+  if (mediaId) {
+    await sendPdf(from, mediaId, "TurboAI-Report.pdf", summary, cfg);
+  } else {
+    await sendText(from, summary, cfg);
+  }
 }
 
 exports.handler = async (event) => {
@@ -181,12 +195,22 @@ exports.handler = async (event) => {
     return { statusCode: 400, body: "Invalid JSON" };
   }
 
-  const messages = payload.entry?.[0]?.changes?.[0]?.value?.messages || [];
-  console.log("Messages count:", messages.length);
+  const entries = payload.entry || [];
+  let totalMessages = 0;
 
-  for (const msg of messages) {
-    await handleMessage(msg, cfg);
+  for (const entry of entries) {
+    for (const change of entry.changes || []) {
+      const value = change.value || {};
+      const phoneNumberId = value.metadata?.phone_number_id || cfg.phoneNumberId;
+      const messages = value.messages || [];
+      totalMessages += messages.length;
+
+      for (const msg of messages) {
+        await handleMessage(msg, { ...cfg, phoneNumberId });
+      }
+    }
   }
 
+  console.log("Messages count:", totalMessages);
   return { statusCode: 200, body: "EVENT_RECEIVED" };
 };
