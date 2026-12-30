@@ -164,3 +164,29 @@ exports.handler = async (event) => {
   }
 
   if (event.httpMethod !== "POST") {
+    return { statusCode: 405, body: "Method Not Allowed" };
+  }
+
+  const rawBody = event.body || "";
+  const sig = event.headers["x-hub-signature-256"] || event.headers["X-Hub-Signature-256"];
+  if (!verifySignature(rawBody, sig, cfg.appSecret)) {
+    console.log("Signature check failed");
+    return { statusCode: 401, body: "Invalid signature" };
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return { statusCode: 400, body: "Invalid JSON" };
+  }
+
+  const messages = payload.entry?.[0]?.changes?.[0]?.value?.messages || [];
+  console.log("Messages count:", messages.length);
+
+  for (const msg of messages) {
+    await handleMessage(msg, cfg);
+  }
+
+  return { statusCode: 200, body: "EVENT_RECEIVED" };
+};
