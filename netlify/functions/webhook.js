@@ -1,20 +1,18 @@
-export default async (request) => {
-  const url = new URL(request.url);
-
-  if (request.method === "GET") {
-    const mode = url.searchParams.get("hub.mode");
-    const token = url.searchParams.get("hub.verify_token");
-    const challenge = url.searchParams.get("hub.challenge");
-
-    if (mode === "subscribe" && token === Netlify.env.get("WHATSAPP_VERIFY_TOKEN")) {
-      return new Response(challenge ?? "", { status: 200 });
+export async function handler(event) {
+  if (event.httpMethod === "GET") {
+    const q = event.queryStringParameters || {};
+    if (
+      q["hub.mode"] === "subscribe" &&
+      q["hub.verify_token"] === process.env.WHATSAPP_VERIFY_TOKEN
+    ) {
+      return { statusCode: 200, body: q["hub.challenge"] || "" };
     }
-    return new Response("Forbidden", { status: 403 });
+    return { statusCode: 403, body: "Forbidden" };
   }
 
-  if (request.method === "POST") {
-    return new Response("EVENT_RECEIVED", { status: 200 });
+  if (event.httpMethod === "POST") {
+    return { statusCode: 200, body: "EVENT_RECEIVED" };
   }
 
-  return new Response("Method Not Allowed", { status: 405 });
-};
+  return { statusCode: 405, body: "Method Not Allowed" };
+}
