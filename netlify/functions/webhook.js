@@ -1,11 +1,11 @@
 const crypto = require("crypto");
 
-const PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID || "1449310968276352";
+const PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID;
 const ACCESS_TOKEN = process.env.WHATSAPP_ACCESS_TOKEN;
 const APP_SECRET = process.env.META_APP_SECRET;
-const VERIFY_TOKEN = process.env.WHATSAPP_VERIFY_TOKEN || "turboai_verify_99";
+const VERIFY_TOKEN = process.env.WHATSAPP_VERIFY_TOKEN;
 const WORKER_URL = (process.env.WORKER_URL || "").replace(/\/+$/, "");
-const ML_API_KEY = process.env.ML_API_KEY || "ml_secret_2026_xyz";
+const ML_API_KEY = process.env.ML_API_KEY;
 
 function verifySignature(rawBody, signatureHeader) {
   if (!APP_SECRET) return true;
@@ -137,7 +137,7 @@ exports.handler = async (event) => {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-api-key": ML_API_KEY,
+        "x-api-key": ML_API_KEY || "",
       },
       body: JSON.stringify({ text, title }),
     });
