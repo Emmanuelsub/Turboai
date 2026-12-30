@@ -1,4 +1,5 @@
 const TELEGRAM_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
+const ML_API_KEY = process.env.ML_API_KEY;
 const WORKER_URL = "https://turboai-worker.onrender.com/analyze";
 
 async function sendMessage(chatId, text) {
@@ -37,10 +38,14 @@ exports.handler = async (event) => {
       return { statusCode: 200, body: "OK" };
     }
 
-    // Call your live Render AI-detection worker
+    // Call your live Render AI-detection worker with your ML_API_KEY
     const res = await fetch(WORKER_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": ML_API_KEY,
+        "Authorization": `Bearer ${ML_API_KEY}`
+      },
       body: JSON.stringify({ text })
     });
 
