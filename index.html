@@ -1,8 +1,352 @@
 <!doctype html>
-<html>
-  <head><title>TurboAI</title></head>
-  <body>
-    <h1>TurboAI</h1>
-    <p>To request deletion of your data, email emmanuelsubzero8@gmail.com.</p>
-  </body>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TurboAI Detector</title>
+  <style>
+    :root {
+      --bg: #070b12;
+      --panel: #0f1623;
+      --panel-2: #141e30;
+      --text: #eef3fa;
+      --muted: #97a6bc;
+      --border: #243249;
+      --cyan: #22d3ee;
+      --green: #22c55e;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top, #102038 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px 16px 48px;
+    }
+    .wrap { max-width: 820px; margin: 0 auto; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.7rem; }
+    .sub { margin: 0 0 18px; color: var(--muted); font-size: 0.96rem; }
+    .presets, .stats, .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .presets { margin-bottom: 12px; font-size: 0.88rem; color: var(--muted); }
+    .preset-btn, .file-btn, .ghost-btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .preset-btn { border-radius: 999px; }
+    .preset-btn.active { border-color: var(--cyan); color: var(--cyan); }
+    .stats { justify-content: space-between; font-size: 0.86rem; color: var(--muted); margin-bottom: 10px; }
+    .editor-wrap {
+      position: relative;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #090e17;
+    }
+    textarea {
+      width: 100%;
+      min-height: 220px;
+      resize: vertical;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      padding: 16px;
+      font-size: 1rem;
+      line-height: 1.6;
+      outline: none;
+    }
+    .laser-overlay {
+      display: none;
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: rgba(9, 14, 23, 0.35);
+    }
+    .editor-wrap.scanning .laser-overlay { display: block; }
+    .laser-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, var(--cyan), var(--green), transparent);
+      box-shadow: 0 0 18px var(--cyan);
+      animation: scanBeam 1.6s ease-in-out infinite;
+    }
+    @keyframes scanBeam {
+      0% { top: 0%; }
+      50% { top: 96%; }
+      100% { top: 0%; }
+    }
+    .actions { justify-content: space-between; margin-top: 14px; }
+    .scan-btn {
+      width: 100%;
+      margin-top: 14px;
+      padding: 14px 18px;
+      border: 0;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 700;
+      color: #051118;
+      background: linear-gradient(90deg, var(--cyan), var(--green));
+      cursor: pointer;
+    }
+    .scan-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .scanner, .notice, .warn, .result { display: none; margin-top: 14px; border-radius: 12px; }
+    .scanner.active, .notice.active, .warn.active, .result.active { display: block; }
+    .scanner { padding: 14px 16px; background: #090e17; border: 1px solid var(--border); }
+    .scanner-top { display: flex; justify-content: space-between; font-size: 0.9rem; color: var(--cyan); font-weight: 600; margin-bottom: 10px; }
+    .track { height: 8px; border-radius: 999px; background: #182336; overflow: hidden; }
+    .bar {
+      width: 42%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--cyan), var(--green));
+      animation: sweep 1.15s ease-in-out infinite;
+    }
+    @keyframes sweep {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(330%); }
+    }
+    .warn {
+      padding: 10px 14px;
+      font-size: 0.88rem;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      background: rgba(120, 53, 15, 0.25);
+      color: #fde68a;
+    }
+    .notice {
+      padding: 12px 14px;
+      font-size: 0.92rem;
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      background: rgba(127, 29, 29, 0.25);
+      color: #fecaca;
+    }
+    .result { padding: 18px; background: #090e17; border: 1px solid var(--border); }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0 16px; }
+    @media (max-width: 700px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+    .metric { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+    .metric .label { color: var(--muted); font-size: 0.78rem; }
+    .metric .val { font-size: 1.25rem; font-weight: 700; margin-top: 4px; }
+    .pdf-btn {
+      display: inline-block;
+      text-decoration: none;
+      background: var(--green);
+      color: #05160c;
+      font-weight: 700;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.92rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <main class="card">
+      <h1>TurboAI Detector</h1>
+      <p class="sub">Forensic authorship check, burstiness telemetry, and instant PDF report download.</p>
+
+      <div class="presets">
+        <span>Presets:</span>
+        <button class="preset-btn" type="button" data-preset="ai">Sample AI Text</button>
+        <button class="preset-btn" type="button" data-preset="human">Sample Human Text</button>
+        <button class="preset-btn" type="button" data-preset="short">Short Sample</button>
+      </div>
+
+      <div class="stats">
+        <span id="counts">0 words • 0 chars</span>
+        <span id="fileName">No file selected</span>
+      </div>
+
+      <div id="editorWrap" class="editor-wrap">
+        <textarea id="textInput" placeholder="Paste text or upload a .txt file to scan..."></textarea>
+        <div class="laser-overlay"><div class="laser-line"></div></div>
+      </div>
+
+      <div class="actions">
+        <label class="file-btn">
+          Upload .txt
+          <input id="fileInput" type="file" accept=".txt,text/plain" hidden />
+        </label>
+        <button id="clearBtn" class="ghost-btn" type="button">Clear</button>
+      </div>
+
+      <button id="scanBtn" class="scan-btn" type="button">Scan Text</button>
+
+      <div id="scanner" class="scanner" aria-live="polite">
+        <div class="scanner-top">
+          <span id="scanStage">Scanning document…</span>
+          <span>LIVE</span>
+        </div>
+        <div class="track"><div class="bar"></div></div>
+      </div>
+
+      <div id="warnBox" class="warn"></div>
+      <div id="noticeBox" class="notice"></div>
+
+      <section id="resultBox" class="result">
+        <strong id="verdictText">Verdict</strong>
+        <div class="grid">
+          <div class="metric"><div class="label">AI Probability</div><div id="aiVal" class="val">—</div></div>
+          <div class="metric"><div class="label">Human Probability</div><div id="humanVal" class="val">—</div></div>
+          <div class="metric"><div class="label">Burstiness</div><div id="burstVal" class="val">—</div></div>
+          <div class="metric"><div class="label">Engine</div><div id="engineVal" class="val" style="font-size:0.9rem">—</div></div>
+        </div>
+        <a id="pdfLink" class="pdf-btn" download="TurboAI-Report.pdf" style="display:none;">Download PDF Report</a>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const SAMPLES = {
+      ai: "In today's fast-paced digital landscape, effective management requires a harmonious balance of analytical rigor and empathetic leadership. Organizations that align clear strategic objectives with transparent communication consistently foster resilience, adaptability, and sustainable long-term growth.",
+      human: "Honestly, half of managing a team is just catching small problems before they blow up. Last week our deploy slipped because a config key had a trailing space, and fixing that took ten minutes once we stopped guessing.",
+      short: "Management blends data, timing, and judgment to guide teams toward clear goals."
+    };
+
+    const CLICHES = [
+      "in today's fast-paced", "delve into", "tapestry", "testament to", "pivotal",
+      "foster resilience", "landscape", "game-changer", "it is important to note"
+    ];
+
+    const textInput = document.getElementById("textInput");
+    const editorWrap = document.getElementById("editorWrap");
+    const fileInput = document.getElementById("fileInput");
+    const fileName = document.getElementById("fileName");
+    const clearBtn = document.getElementById("clearBtn");
+    const scanBtn = document.getElementById("scanBtn");
+    const scanner = document.getElementById("scanner");
+    const scanStage = document.getElementById("scanStage");
+    const counts = document.getElementById("counts");
+    const warnBox = document.getElementById("warnBox");
+    const noticeBox = document.getElementById("noticeBox");
+    const resultBox = document.getElementById("resultBox");
+    const pdfLink = document.getElementById("pdfLink");
+
+    function computeSignals(text) {
+      const words = text.trim() ? text.trim().split(/\s+/) : [];
+      const sentences = text.split(/[.!?]+/).map((s) => s.trim().split(/\s+/).filter(Boolean).length).filter(Boolean);
+      const mean = sentences.length ? sentences.reduce((a, b) => a + b, 0) / sentences.length : 0;
+      const variance = sentences.length
+        ? sentences.reduce((acc, n) => acc + Math.pow(n - mean, 2), 0) / sentences.length
+        : 0;
+      const std = Math.sqrt(variance);
+      const lower = text.toLowerCase();
+      const clicheHits = CLICHES.filter((phrase) => lower.includes(phrase)).length;
+      const burstiness = mean > 0 ? Math.min(100, Math.round((std / mean) * 100)) : 0;
+      return { wordCount: words.length, burstiness, clicheHits };
+    }
+
+    function updateCounts() {
+      const text = textInput.value;
+      const { wordCount, clicheHits } = computeSignals(text);
+      counts.textContent = `${wordCount} words • ${text.length} chars`;
+      const notes = [];
+      if (wordCount > 0 && wordCount < 40) notes.push("Under 40 words: low statistical confidence.");
+      if (clicheHits >= 2) notes.push(`Detected ${clicheHits} high-frequency AI phrasing clichés.`);
+      warnBox.textContent = notes.join(" ");
+      warnBox.classList.toggle("active", notes.length > 0);
+    }
+
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        textInput.value = SAMPLES[btn.dataset.preset] || "";
+        updateCounts();
+      });
+    });
+
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      fileName.textContent = file.name;
+      textInput.value = await file.text();
+      updateCounts();
+    });
+
+    clearBtn.addEventListener("click", () => {
+      textInput.value = "";
+      fileInput.value = "";
+      fileName.textContent = "No file selected";
+      noticeBox.classList.remove("active");
+      resultBox.classList.remove("active");
+      updateCounts();
+    });
+
+    textInput.addEventListener("input", updateCounts);
+
+    scanBtn.addEventListener("click", async () => {
+      const text = textInput.value.trim();
+      noticeBox.classList.remove("active");
+      resultBox.classList.remove("active");
+      if (!text) {
+        noticeBox.textContent = "Please paste text or upload a .txt file before scanning.";
+        noticeBox.classList.add("active");
+        return;
+      }
+
+      const signals = computeSignals(text);
+      const stages = ["Scanning document…", "Measuring burstiness & phrasing…", "Building PDF report…"];
+      let idx = 0;
+      scanStage.textContent = stages[0];
+      const timer = setInterval(() => {
+        idx = (idx + 1) % stages.length;
+        scanStage.textContent = stages[idx];
+      }, 1400);
+
+      scanBtn.disabled = true;
+      editorWrap.classList.add("scanning");
+      scanner.classList.add("active");
+
+      try {
+        const res = await fetch("/.netlify/functions/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, signals })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || data.detail || `Request failed (${res.status}).`);
+
+        const ai = Number(data.ai_probability ?? 0);
+        const human = Number(data.human_probability ?? Math.max(0, 100 - ai));
+        document.getElementById("verdictText").textContent = `Verdict: ${data.verdict || "Complete"}`;
+        document.getElementById("aiVal").textContent = `${ai}%`;
+        document.getElementById("humanVal").textContent = `${human}%`;
+        document.getElementById("burstVal").textContent = `${signals.burstiness}/100`;
+        document.getElementById("engineVal").textContent = data.provider || "worker";
+
+        if (data.pdf_base64) {
+          pdfLink.href = `data:application/pdf;base64,${data.pdf_base64}`;
+          pdfLink.style.display = "inline-block";
+        } else {
+          pdfLink.style.display = "none";
+        }
+        resultBox.classList.add("active");
+      } catch (err) {
+        noticeBox.textContent = err.message || "Scan failed.";
+        noticeBox.classList.add("active");
+      } finally {
+        clearInterval(timer);
+        scanBtn.disabled = false;
+        editorWrap.classList.remove("scanning");
+        scanner.classList.remove("active");
+      }
+    });
+
+    updateCounts();
+  </script>
+</body>
 </html>
